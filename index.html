@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" data-bg="nebula">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>TangleShen3D</title>
+  <meta name="description" content="TangleShen3D — 紓壓曲段玩具互動式系統，支援明暗與夜光模式、DIY 配色、高畫質拍照錄影預覽與呼吸引導。" />
+
+  <!-- Font Awesome 6 Free（全站統一圖示系統） -->
+  <link
+    rel="stylesheet"
+    href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
+    crossorigin="anonymous"
+    referrerpolicy="no-referrer"
+  />
+
+  <!-- Google Fonts 繁體中文與現代幾何字體 -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Outfit:wght@500;700;800&display=swap"
+    rel="stylesheet"
+  />
+
+  <link rel="stylesheet" href="css/style.css" />
+
+  <!-- Three.js ESM Import Map -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- 載入過場覆蓋層（引擎就緒後平滑淡出） -->
+  <div id="loading-overlay" class="loading-overlay" aria-live="polite">
+    <div class="loading-box">
+      <i class="fa-solid fa-infinity fa-spin"></i>
+      <span>正在啟動 TangleShen3D...</span>
+    </div>
+  </div>
+
+  <!-- 3D 互動畫布舞台 -->
+  <div id="canvas-container" aria-label="3D Tangle 互動畫布"></div>
+
+  <!-- 所見即所得拍攝取景框（框內可穿透操作 3D Tangle，四角與頂部把手可調整範圍） -->
+  <div id="capture-frame-overlay" class="capture-frame-overlay" hidden>
+    <div id="capture-frame-box" class="capture-frame-box">
+      <div class="frame-grid" aria-hidden="true"></div>
+
+      <div id="frame-move-handle" class="frame-toolbar" title="拖曳移動拍攝範圍">
+        <i class="fa-solid fa-up-down-left-right"></i>
+        <span id="frame-size-label">1080 × 1080</span>
+        <button id="btn-frame-center" class="frame-mini-btn" type="button" title="置中並重置大小" aria-label="置中並重置取景框">
+          <i class="fa-solid fa-crosshairs"></i>
+        </button>
+        <button id="btn-frame-close" class="frame-mini-btn" type="button" title="切回全螢幕範圍" aria-label="關閉取景框">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <button class="frame-handle handle-nw" data-handle="nw" type="button" aria-label="縮放左上角"></button>
+      <button class="frame-handle handle-ne" data-handle="ne" type="button" aria-label="縮放右上角"></button>
+      <button class="frame-handle handle-sw" data-handle="sw" type="button" aria-label="縮放左下角"></button>
+      <button class="frame-handle handle-se" data-handle="se" type="button" aria-label="縮放右下角"></button>
+    </div>
+  </div>
+
+  <!-- 頂部導覽與標題列 -->
+  <header class="top-bar">
+    <div class="brand-group">
+      <div class="brand-logo" aria-hidden="true">
+        <i class="fa-solid fa-infinity"></i>
+      </div>
+      <div class="brand-text">
+        <h1 class="site-title">TangleShen3D</h1>
+        <span class="site-subtitle">紓壓曲段玩具互動式系統</span>
+      </div>
+    </div>
+
+    <div class="top-actions">
+      <div class="stat-pill" title="已扭動解壓次數">
+        <i class="fa-solid fa-rotate"></i>
+        <span id="twist-count">0</span>
+      </div>
+
+      <button id="btn-theme-mode" class="icon-btn" type="button" title="切換明暗模式" aria-label="切換明暗模式">
+        <i class="fa-solid fa-sun"></i>
+      </button>
+
+      <button id="btn-glow-mode" class="icon-btn" type="button" title="切換夜光模式" aria-label="切換夜光模式">
+        <i class="fa-solid fa-lightbulb"></i>
+      </button>
+
+      <button id="btn-sound" class="icon-btn active" type="button" title="切換療癒音效" aria-label="切換療癒音效">
+        <i class="fa-solid fa-volume-high"></i>
+      </button>
+
+      <button id="btn-autoflow" class="icon-btn desktop-only" type="button" title="自動律動模式" aria-label="自動律動模式">
+        <i class="fa-solid fa-wand-magic-sparkles"></i>
+      </button>
+
+      <button id="btn-breath" class="icon-btn desktop-only" type="button" title="呼吸引導模式" aria-label="呼吸引導模式">
+        <i class="fa-solid fa-wind"></i>
+      </button>
+
+      <button id="btn-frame-quick" class="icon-btn desktop-only" type="button" title="調整拍照錄影尺寸與範圍" aria-label="調整拍照錄影尺寸與範圍">
+        <i class="fa-solid fa-crop-simple"></i>
+      </button>
+
+      <button id="btn-snapshot" class="icon-btn" type="button" title="高畫質拍照並預覽" aria-label="高畫質拍照並預覽">
+        <i class="fa-solid fa-camera"></i>
+      </button>
+
+      <button id="btn-record" class="icon-btn" type="button" title="開始／停止高畫質錄影" aria-label="開始或停止高畫質錄影">
+        <i class="fa-solid fa-video"></i>
+      </button>
+
+      <button id="btn-reset-cam" class="icon-btn desktop-only" type="button" title="重置視角" aria-label="重置視角">
+        <i class="fa-solid fa-crosshairs"></i>
+      </button>
+
+      <button id="btn-info" class="icon-btn" type="button" title="認識 Tangle 與操作說明" aria-label="認識 Tangle 與操作說明">
+        <i class="fa-solid fa-circle-info"></i>
+      </button>
+    </div>
+  </header>
+
+  <!-- 首次載入簡短互動提示膠囊 -->
+  <div id="interaction-hint" class="interaction-hint" role="status">
+    <i class="fa-solid fa-hand-pointer"></i>
+    <span>左鍵拖曳曲段扭動；空白處左鍵旋轉、右鍵移動畫面</span>
+    <button id="btn-close-hint" class="hint-close" type="button" aria-label="關閉提示">
+      <i class="fa-solid fa-xmark"></i>
+    </button>
+  </div>
+
+  <!-- 錄影進行中狀態列 -->
+  <div id="record-banner" class="record-banner" hidden>
+    <span class="rec-dot" aria-hidden="true"></span>
+    <span>錄影中</span>
+    <span id="record-timer" class="rec-timer">00:00</span>
+    <button id="btn-stop-record" class="rec-stop-btn" type="button">
+      <i class="fa-solid fa-stop"></i>
+      <span>停止並預覽</span>
+    </button>
+  </div>
+
+  <!-- 呼吸引導狀態膠囊 -->
+  <div id="breath-banner" class="breath-banner" hidden>
+    <span class="breath-dot" aria-hidden="true"></span>
+    <i class="fa-solid fa-wind"></i>
+    <span id="breath-label">緩慢吸氣 ‧ 舒展</span>
+  </div>
+
+  <!-- 輕量提示 Toast -->
+  <div id="toast-msg" class="toast-msg" role="status" aria-live="polite" hidden></div>
+
+  <!-- 可收合分頁式 3D 控制面板 -->
+  <aside id="control-panel" class="control-panel" aria-label="Tangle 外觀與造型控制面板">
+    <button id="btn-toggle-panel" class="panel-toggle-btn" type="button" aria-expanded="true" aria-controls="panel-body">
+      <span class="panel-toggle-title">
+        <i class="fa-solid fa-sliders"></i>
+        <span>造型與自訂</span>
+      </span>
+      <i class="fa-solid fa-chevron-down toggle-arrow"></i>
+    </button>
+
+    <div id="panel-body" class="panel-body">
+      <!-- 分頁切換列 -->
+      <div class="panel-tabs" role="tablist">
+        <button class="panel-tab active" data-tab="play" type="button" role="tab" aria-selected="true">
+          <i class="fa-solid fa-shapes"></i>
+          <span>造型玩法</span>
+        </button>
+        <button class="panel-tab" data-tab="style" type="button" role="tab" aria-selected="false">
+          <i class="fa-solid fa-palette"></i>
+          <span>外觀DIY</span>
+        </button>
+        <button class="panel-tab" data-tab="zen" type="button" role="tab" aria-selected="false">
+          <i class="fa-solid fa-spa"></i>
+          <span>療癒設定</span>
+        </button>
+      </div>
+
+      <!-- Tab 1：造型與玩法 -->
+      <div class="tab-pane active" data-pane="play">
+        <section class="control-section">
+          <h2 class="section-label">
+            <i class="fa-solid fa-shapes"></i>
+            <span>經典造型</span>
+          </h2>
+          <div class="preset-grid">
+            <button class="chip-btn active" data-preset="classic" type="button">
+              <i class="fa-solid fa-circle-notch"></i>
+              <span>經典環</span>
+            </button>
+            <button class="chip-btn" data-preset="infinity" type="button">
+              <i class="fa-solid fa-infinity"></i>
+              <span>無限結</span>
+            </button>
+            <button class="chip-btn" data-preset="knot" type="button">
+              <i class="fa-solid fa-dharmachakra"></i>
+              <span>麻花結</span>
+            </button>
+            <button class="chip-btn" data-preset="crown" type="button">
+              <i class="fa-solid fa-crown"></i>
+              <span>波浪冠</span>
+            </button>
+            <button class="chip-btn" data-preset="blossom" type="button">
+              <i class="fa-solid fa-fan"></i>
+              <span>花朵星</span>
+            </button>
+            <button class="chip-btn accent" data-preset="random" type="button">
+              <i class="fa-solid fa-shuffle"></i>
+              <span>隨機扭</span>
+            </button>
+          </div>
+        </section>
+
+        <section class="control-section">
+          <h2 class="section-label">
+            <i class="fa-solid fa-link"></i>
+            <span>連接模式（開環拆解／閉環）</span>
+          </h2>
+          <div class="segmented-group two-col" id="loop-mode-group">
+            <button class="seg-btn active" data-loop="closed" type="button">
+              <i class="fa-solid fa-link"></i>
+              <span>閉環相連</span>
+            </button>
+            <button class="seg-btn" data-loop="open" type="button">
+              <i class="fa-solid fa-link-slash"></i>
+              <span>拆開長鏈</span>
+            </button>
+          </div>
+        </section>
+
+        <section class="control-section">
+          <h2 class="section-label">
+            <i class="fa-solid fa-cubes"></i>
+            <span>曲段節數</span>
+          </h2>
+          <div class="segmented-group" id="segment-group">
+            <button class="seg-btn" data-segments="12" type="button">12節</button>
+            <button class="seg-btn active" data-segments="18" type="button">18節</button>
+            <button class="seg-btn" data-segments="24" type="button">24節</button>
+          </div>
+        </section>
+
+        <div class="quick-action-row">
+          <button id="btn-jiggle" class="primary-action-btn" type="button">
+            <i class="fa-solid fa-bolt"></i>
+            <span>甩動解壓一下</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Tab 2：外觀與 DIY 單節塗色 -->
+      <div class="tab-pane" data-pane="style">
+        <section class="control-section">
+          <h2 class="section-label">
+            <i class="fa-solid fa-palette"></i>
+            <span>色彩材質主題</span>
+          </h2>
+          <div class="theme-grid">
+            <button class="theme-btn active" data-theme="candy" type="button" title="糖果馬卡龍">
+              <span class="swatch swatch-candy"></span>
+              <span>糖果</span>
+            </button>
+            <button class="theme-btn" data-theme="neon" type="button" title="霓虹賽博">
+              <span class="swatch swatch-neon"></span>
+              <span>霓虹</span>
+            </button>
+            <button class="theme-btn" data-theme="chrome" type="button" title="金屬電鍍">
+              <span class="swatch swatch-chrome"></span>
+              <span>金屬</span>
+            </button>
+            <button class="theme-btn" data-theme="pastel" type="button" title="霧面療癒">
+              <span class="swatch swatch-pastel"></span>
+              <span>霧面</span>
+            </button>
+            <button class="theme-btn" data-theme="crystal" type="button" title="果凍琉璃">
+              <span class="swatch swatch-crystal"></span>
+              <span>果凍</span>
+            </button>
+          </div>
+        </section>
+
+        <section class="control-section">
+          <div class="section-header-inline">
+            <h2 class="section-label">
+              <i class="fa-solid fa-paintbrush"></i>
+              <span>DIY 單節塗色</span>
+            </h2>
+            <button id="btn-paint-toggle" class="mini-toggle-btn" type="button" aria-pressed="false">
+              <i class="fa-solid fa-fill-drip"></i>
+              <span>開啟塗色</span>
+            </button>
+          </div>
+          <div id="paint-palette" class="paint-palette" aria-label="DIY 色票選擇">
+            <button class="color-dot active" data-color="#ff6b9d" style="--dot:#ff6b9d" type="button" aria-label="莓果粉"></button>
+            <button class="color-dot" data-color="#ffb347" style="--dot:#ffb347" type="button" aria-label="暖陽橘"></button>
+            <button class="color-dot" data-color="#ffe066" style="--dot:#ffe066" type="button" aria-label="檸檬黃"></button>
+            <button class="color-dot" data-color="#34d399" style="--dot:#34d399" type="button" aria-label="薄荷綠"></button>
+            <button class="color-dot" data-color="#38bdf8" style="--dot:#38bdf8" type="button" aria-label="天空藍"></button>
+            <button class="color-dot" data-color="#a78bfa" style="--dot:#a78bfa" type="button" aria-label="薰衣紫"></button>
+            <button class="color-dot" data-color="#f8fafc" style="--dot:#f8fafc" type="button" aria-label="珍珠白"></button>
+            <button class="color-dot" data-color="#334155" style="--dot:#334155" type="button" aria-label="曜石灰"></button>
+          </div>
+        </section>
+
+        <section class="control-section">
+          <h2 class="section-label">
+            <i class="fa-solid fa-fingerprint"></i>
+            <span>表面觸感紋理</span>
+          </h2>
+          <div class="segmented-group" id="texture-group">
+            <button class="seg-btn active" data-texture="smooth" type="button">
+              <i class="fa-solid fa-droplet"></i>
+              <span>光滑</span>
+            </button>
+            <button class="seg-btn" data-texture="textured" type="button">
+              <i class="fa-solid fa-braille"></i>
+              <span>凸點</span>
+            </button>
+            <button class="seg-btn" data-texture="ribbed" type="button">
+              <i class="fa-solid fa-bars-staggered"></i>
+              <span>螺旋</span>
+            </button>
+          </div>
+        </section>
+      </div>
+
+      <!-- Tab 3：療癒場景、明暗／夜光與署名顯示 -->
+      <div class="tab-pane" data-pane="zen">
+        <section class="control-section">
+          <h2 class="section-label">
+            <i class="fa-solid fa-circle-half-stroke"></i>
+            <span>明暗與夜光場景</span>
+          </h2>
+          <div class="segmented-group four-col" id="bg-group">
+            <button class="seg-btn active" data-bg="nebula" type="button">
+              <i class="fa-solid fa-moon"></i>
+              <span>暗黑</span>
+            </button>
+            <button class="seg-btn" data-bg="studio" type="button">
+              <i class="fa-solid fa-sun"></i>
+              <span>明亮</span>
+            </button>
+            <button class="seg-btn" data-bg="mist" type="button">
+              <i class="fa-solid fa-cloud"></i>
+              <span>柔霧</span>
+            </button>
+            <button class="seg-btn" data-bg="glow" type="button">
+              <i class="fa-solid fa-lightbulb"></i>
+              <span>夜光</span>
+            </button>
+          </div>
+        </section>
+
+        <section class="control-section">
+          <h2 class="section-label">
+            <i class="fa-solid fa-music"></i>
+            <span>ASMR 音效風格</span>
+          </h2>
+          <div class="segmented-group" id="sound-profile-group">
+            <button class="seg-btn active" data-sound="plastic" type="button">
+              <i class="fa-solid fa-cube"></i>
+              <span>塑膠</span>
+            </button>
+            <button class="seg-btn" data-sound="wood" type="button">
+              <i class="fa-solid fa-tree"></i>
+              <span>木珠</span>
+            </button>
+            <button class="seg-btn" data-sound="bubble" type="button">
+              <i class="fa-solid fa-soap"></i>
+              <span>泡泡</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- 律動快捷列（手機版亦可快速切換） -->
+        <section class="control-section">
+          <h2 class="section-label">
+            <i class="fa-solid fa-wind"></i>
+            <span>療癒律動模式</span>
+          </h2>
+          <div class="segmented-group two-col">
+            <button id="btn-panel-autoflow" class="seg-btn" type="button">
+              <i class="fa-solid fa-wand-magic-sparkles"></i>
+              <span>自動律動</span>
+            </button>
+            <button id="btn-panel-breath" class="seg-btn" type="button">
+              <i class="fa-solid fa-wind"></i>
+              <span>呼吸引導</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- 拍攝尺寸比例與範圍設定 -->
+        <section class="control-section">
+          <h2 class="section-label">
+            <i class="fa-solid fa-crop-simple"></i>
+            <span>照片／影片尺寸與範圍</span>
+          </h2>
+          <div class="ratio-grid" id="ratio-group">
+            <button class="ratio-btn active" data-ratio="full" type="button">
+              <i class="fa-solid fa-expand"></i>
+              <span>全螢幕</span>
+            </button>
+            <button class="ratio-btn" data-ratio="1:1" type="button">
+              <i class="fa-regular fa-square"></i>
+              <span>1:1</span>
+            </button>
+            <button class="ratio-btn" data-ratio="4:5" type="button">
+              <i class="fa-solid fa-portrait"></i>
+              <span>4:5</span>
+            </button>
+            <button class="ratio-btn" data-ratio="9:16" type="button">
+              <i class="fa-solid fa-mobile-screen"></i>
+              <span>9:16</span>
+            </button>
+            <button class="ratio-btn" data-ratio="16:9" type="button">
+              <i class="fa-solid fa-tv"></i>
+              <span>16:9</span>
+            </button>
+            <button class="ratio-btn" data-ratio="4:3" type="button">
+              <i class="fa-solid fa-image"></i>
+              <span>4:3</span>
+            </button>
+            <button class="ratio-btn" data-ratio="3:2" type="button">
+              <i class="fa-solid fa-camera-retro"></i>
+              <span>3:2</span>
+            </button>
+            <button class="ratio-btn" data-ratio="21:9" type="button">
+              <i class="fa-solid fa-film"></i>
+              <span>21:9</span>
+            </button>
+            <button class="ratio-btn" data-ratio="free" type="button">
+              <i class="fa-solid fa-vector-square"></i>
+              <span>自由框</span>
+            </button>
+          </div>
+          <div class="segmented-group" id="quality-group">
+            <button class="seg-btn" data-quality="hd" type="button">
+              <i class="fa-solid fa-film"></i>
+              <span>HD</span>
+            </button>
+            <button class="seg-btn active" data-quality="2k" type="button">
+              <i class="fa-solid fa-star"></i>
+              <span>2K 超清</span>
+            </button>
+            <button class="seg-btn" data-quality="4k" type="button">
+              <i class="fa-solid fa-gem"></i>
+              <span>4K 極致</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- 頁尾與作品署名獨立顯示開關 -->
+        <section class="control-section">
+          <h2 class="section-label">
+            <i class="fa-solid fa-eye"></i>
+            <span>署名顯示控制</span>
+          </h2>
+          <div class="switch-stack">
+            <div class="switch-row compact">
+              <span class="switch-label">
+                <i class="fa-brands fa-facebook"></i>
+                <span>快樂鯉魚秋老虎</span>
+              </span>
+              <button
+                id="btn-toggle-fb"
+                class="switch-pill active"
+                type="button"
+                role="switch"
+                aria-checked="true"
+                aria-label="切換是否顯示快樂鯉魚秋老虎粉專"
+              >
+                <span class="switch-thumb"></span>
+              </button>
+            </div>
+            <div class="switch-row compact">
+              <span class="switch-label">
+                <i class="fa-regular fa-copyright"></i>
+                <span>Copyright &copy; Liyuchiutiger Gongminshen</span>
+              </span>
+              <button
+                id="btn-toggle-copyright"
+                class="switch-pill active"
+                type="button"
+                role="switch"
+                aria-checked="true"
+                aria-label="切換是否顯示 Copyright © Liyuchiutiger Gongminshen"
+              >
+                <span class="switch-thumb"></span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <div class="quick-action-row">
+          <button id="btn-reset-all" class="secondary-action-btn" type="button">
+            <i class="fa-solid fa-rotate-left"></i>
+            <span>重置預設與吉祥物位置</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- 高畫質拍照／錄影預覽視窗 -->
+  <div id="preview-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="preview-modal-title" hidden>
+    <div class="modal-card preview-card">
+      <div class="modal-header">
+        <h2 id="preview-modal-title">
+          <i class="fa-solid fa-photo-film"></i>
+          <span id="preview-title-text">拍攝預覽</span>
+          <span id="preview-res-badge" class="res-badge">1920 × 1080</span>
+        </h2>
+        <button id="btn-close-preview" class="icon-btn" type="button" aria-label="關閉預覽">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <div class="modal-content preview-body">
+        <div class="preview-stage">
+          <img id="preview-image" alt="TangleShen 3D 拍照預覽" hidden />
+          <video id="preview-video" controls autoplay loop playsinline hidden></video>
+        </div>
+
+        <div id="preview-sig-row" class="preview-sig-grid">
+          <div class="switch-row compact">
+            <span class="switch-label">
+              <i class="fa-brands fa-facebook"></i>
+              <span>快樂鯉魚秋老虎</span>
+            </span>
+            <button
+              id="btn-preview-fb"
+              class="switch-pill active"
+              type="button"
+              role="switch"
+              aria-checked="true"
+              aria-label="切換照片是否顯示快樂鯉魚秋老虎"
+            >
+              <span class="switch-thumb"></span>
+            </button>
+          </div>
+          <div class="switch-row compact">
+            <span class="switch-label">
+              <i class="fa-regular fa-copyright"></i>
+              <span>Copyright &copy; Liyuchiutiger Gongminshen</span>
+            </span>
+            <button
+              id="btn-preview-copyright"
+              class="switch-pill active"
+              type="button"
+              role="switch"
+              aria-checked="true"
+              aria-label="切換照片是否顯示 Copyright © Liyuchiutiger Gongminshen"
+            >
+              <span class="switch-thumb"></span>
+            </button>
+          </div>
+        </div>
+
+        <div class="preview-actions">
+          <button id="btn-preview-cancel" class="secondary-action-btn" type="button">
+            <i class="fa-solid fa-rotate-left"></i>
+            <span>返回重拍</span>
+          </button>
+          <button id="btn-preview-download" class="primary-action-btn" type="button">
+            <i class="fa-solid fa-download"></i>
+            <span>下載高畫質檔案</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 認識 Tangle 介紹與說明彈窗 -->
+  <div id="info-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="info-modal-title" hidden>
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="info-modal-title">
+          <i class="fa-solid fa-infinity"></i>
+          <span>關於 TangleShen3D</span>
+        </h2>
+        <button id="btn-close-modal" class="icon-btn" type="button" aria-label="關閉視窗">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <div class="modal-content">
+        <p class="about-desc">
+          Tangle 是由一連串可旋轉連接的曲段組成的玩具，沒有固定的開頭或結尾，只要用手扭動、旋轉就能改變造型。它既可以當作解壓玩具，也常被用來提升專注力、鍛鍊手部精細動作...
+        </p>
+
+        <div class="guide-list">
+          <div class="guide-item">
+            <i class="fa-solid fa-lightbulb"></i>
+            <div>
+              <strong>明暗切換與夜光模式</strong>
+              <span>點擊頂部太陽／月亮與燈泡按鈕，一鍵體驗明亮攝影棚、深色星雲與蓄光夜光模式。</span>
+            </div>
+          </div>
+          <div class="guide-item">
+            <i class="fa-solid fa-video"></i>
+            <div>
+              <strong>高畫質拍照、錄影與預覽</strong>
+              <span>點擊相機或錄影按鈕，完成後先於預覽視窗檢視效果並決定是否顯示署名再下載。</span>
+            </div>
+          </div>
+          <div class="guide-item">
+            <i class="fa-solid fa-paintbrush"></i>
+            <div>
+              <strong>開環拆解與 DIY 配色</strong>
+              <span>可在控制面板拆開長鏈自由扭動，或開啟 DIY 單節塗色拼出專屬配色。</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 左下角可自由拖曳吉祥物（懸停霓虹彩色發光抖動） -->
+  <div
+    id="mascot-widget"
+    class="mascot-widget"
+    role="button"
+    tabindex="0"
+    title="拖曳我到任何地方！"
+    aria-label="吉祥物 LiyuChillGuy，可拖曳移動到任何位置"
+  >
+    <img
+      src="image/LiyuChillGuy.svg"
+      alt="LiyuChillGuy 吉祥物"
+      draggable="false"
+      onerror="this.onerror=null; this.src='https://gongminshenliyuchiutiger.github.io/__public-useful__/image/LiyuChill.svg';"
+    />
+  </div>
+
+  <!-- 低調無框頁尾（FB 粉絲專頁位於 Copyright 上方，兩者可獨立切換顯示） -->
+  <footer id="site-footer" class="site-footer">
+    <a
+      id="footer-fb-link"
+      class="fb-link"
+      href="https://www.facebook.com/happyliyuchilltiger/"
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label="前往 快樂鯉魚秋老虎 Facebook 粉絲專頁"
+    >
+      <i class="fa-brands fa-facebook"></i>
+      <span>快樂鯉魚秋老虎</span>
+    </a>
+    <p id="footer-copyright" class="copyright-text">Copyright &copy; Liyuchiutiger Gongminshen</p>
+  </footer>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
